@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Emulator — Game Boy</title>
+  <style>
+    body { margin: 0; min-height: 100vh; background: #14161a; color: #f0f2f5; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 10px; box-sizing: border-box; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; }
+    button, label.btn { background: #2b6cb0; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    input[type="file"] { display: none; }
+    .bezel { background: #2d3139; padding: 12px; border-radius: 12px; }
+    canvas { display: block; height: min(432px, 50vh); width: auto; max-width: 90vw; aspect-ratio: 160 / 144; background: #9bbc0f; image-rendering: pixelated; border-radius: 4px; }
+    .gamepad { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: center; user-select: none; touch-action: manipulation; }
+    .dpad { display: grid; grid-template-columns: repeat(3, 40px); gap: 4px; }
+    .dpad button { padding: 9px 0; background: #3a3f4b; }
+    .mid button { background: #4a5160; border-radius: 999px; padding: 6px 12px; font-size: 11px; }
+    .ab button { width: 48px; height: 48px; border-radius: 50%; background: #9b2c5e; font-size: 15px; padding: 0; }
+    .hint { color: #9aa4b2; font-size: 12px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <button id="demoBtn">Run Built-in Demo</button>
+    <label class="btn">Open .gb / .gbc Game<input id="romInput" type="file" accept=".gb,.gbc" /></label>
+  </div>
+  <div class="bezel"><canvas id="screen" width="160" height="144"></canvas></div>
+  <div class="gamepad">
+    <div class="dpad">
+      <div></div><button data-bit="2">▲</button><div></div>
+      <button data-bit="1">◀</button><button data-bit="3">▼</button><button data-bit="0">▶</button>
+    </div>
+    <div class="row mid"><button data-bit="6">SELECT</button><button data-bit="7">START</button></div>
+    <div class="row ab"><button data-bit="5">B</button><button data-bit="4">A</button></div>
+  </div>
+  <div id="status" class="hint">Keys: Arrows = D-Pad · X = A · Z = B · Enter = Start · Shift = Select</div>
+  <script type="module">
+    const ctx = document.getElementById("screen").getContext("2d");
+    const statusEl = document.getElementById("status");
+    const { instance } = await WebAssembly.instantiateStreaming(fetch("web_app.wasm"), {});
+    const wasm = instance.exports;
+    let running = false, mask = 0;
+
+    function loadRom(bytes, name) {
+      const ptr = wasm.alloc_rom(bytes.length);
+      new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+      running = wasm.load_rom() === 1;
+      statusEl.textContent = running ? "Playing: " + name : "Could not load ROM.";
+      if (document.activeElement) document.activeElement.blur();
+    }
+
+    document.getElementById("demoBtn").onclick = () => {
+      const rom = new Uint8Array(0x8000);
+      rom.set([68, 69, 77, 79], 0x0134);
+      rom.set([0x00, 0xC3, 0x50, 0x01], 0x0100);
+      rom.set([0x3E,0xE4,0xE0,0x47,0xE0,0x48,0x3E,0x93,0xE0,0x40,0x21,0x10,0x80,0x06,0x08,0x36,0xFF,0x23,0x36,0x81,0x23,0x05,0x20,0xF7,0x21,0x00,0xFE,0x36,0x50,0x23,0x36,0x54,0x23,0x36,0x01,0x23,0x36,0x00,0xF0,0x44,0xFE,0x90,0x20,0xFA,0x3E,0x20,0xE0,0x00,0xF0,0x00,0x47,0x21,0x01,0xFE,0xCB,0x40,0x20,0x01,0x34,0xCB,0x48,0x20,0x01,0x35,0x2B,0xCB,0x50,0x20,0x01,0x35,0xCB,0x58,0x20,0x01,0x34,0x18,0xD9], 0x0150);
+      loadRom(rom, "Built-in Sprite Demo");
+    };
+    document.getElementById("romInput").onchange = async (e) => {
+      const f = e.target.files[0];
+      if (f) loadRom(new Uint8Array(await f.arrayBuffer()), f.name);
+    };
+    const keys = { ArrowRight:0, ArrowLeft:1, ArrowUp:2, ArrowDown:3, KeyX:4, KeyZ:5, ShiftLeft:6, ShiftRight:6, Enter:7 };
+    window.addEventListener("keydown", (e) => { if (e.code in keys) { e.preventDefault(); mask |= 1 << keys[e.code]; wasm.set_buttons(mask); } });
+    window.addEventListener("keyup", (e) => { if (e.code in keys) { e.preventDefault(); mask &= ~(1 << keys[e.code]); wasm.set_buttons(mask); } });
+    for (const b of document.querySelectorAll("[data-bit]")) {
+      const bit = +b.dataset.bit;
+      const down = (e) => { e.preventDefault(); mask |= 1 << bit; wasm.set_buttons(mask); };
+      const up = (e) => { e.preventDefault(); mask &= ~(1 << bit); wasm.set_buttons(mask); };
+      b.onpointerdown = down; b.onpointerup = up; b.onpointercancel = up; b.onpointerleave = up;
+    }
+    let last = performance.now(), acc = 0;
+    (function loop(now) {
+      acc += Math.min(now - last, 50); last = now;
+      if (running) {
+        while (acc >= 16.67) { wasm.step_frame(); acc -= 16.67; }
+        const px = new Uint8ClampedArray(wasm.memory.buffer, wasm.frame_ptr(), wasm.frame_len());
+        ctx.putImageData(new ImageData(px, 160, 144), 0, 0);
+      }
+      requestAnimationFrame(loop);
+    })(last);
+  </script>
+</body>
+</html>

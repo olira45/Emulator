@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/emu-common",
     "crates/gb",
+    "platforms/web",
 ]
 
 [workspace.package]

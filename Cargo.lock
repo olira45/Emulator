@@ -12,3 +12,11 @@ version = "0.1.0"
 dependencies = [
  "emu-common",
 ]
+
+[[package]]
+name = "web-app"
+version = "0.1.0"
+dependencies = [
+ "emu-common",
+ "gb",
+]
