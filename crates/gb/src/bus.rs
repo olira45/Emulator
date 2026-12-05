@@ -13,6 +13,7 @@ pub struct Bus {
     pub hram: [u8; 0x007F],
     pub io: [u8; 0x0080],
     pub ie: u8,
+    pub force_dmg: bool,
     pub joypad: JoypadState,
     pub serial_out: Vec<u8>,
     div_cycles: u32,
@@ -28,7 +29,7 @@ impl Bus {
         let mut bus = Self {
             cartridge: None, apu: Apu::new(), cgb: CgbState::new(),
             vram: [0; 0x2000], wram: [0; 0x1000], oam: [0; 0x00A0],
-            hram: [0; 0x007F], io: [0; 0x0080], ie: 0,
+            hram: [0; 0x007F], io: [0; 0x0080], ie: 0, force_dmg: false,
             joypad: JoypadState::new(), serial_out: Vec::new(),
             div_cycles: 0, tima_cycles: 0,
             hdma_src: 0, hdma_dst: 0x8000, hdma_len: 0xFF, hdma_active: false,
@@ -38,7 +39,7 @@ impl Bus {
     }
 
     pub fn is_cgb(&self) -> bool {
-        self.cartridge.as_ref().is_some_and(|c| c.is_cgb)
+        !self.force_dmg && self.cartridge.as_ref().is_some_and(|c| c.is_cgb)
     }
 
     pub fn reset(&mut self) {
@@ -91,6 +92,8 @@ impl Bus {
             0xFF02 => { self.io[2] = val; if val == 0x81 { self.serial_out.push(self.io[1]); } }
             0xFF04 => { self.io[0x04] = 0; self.div_cycles = 0; }
             0xFF10..=0xFF3F => self.apu.write_reg(addr, val),
+            0xFF41 => self.io[0x41] = (self.io[0x41] & 0x07) | (val & 0x78) | 0x80,
+            0xFF44 => {}
             0xFF46 => {
                 self.io[0x46] = val;
                 let base = (val as u16) << 8;
@@ -100,7 +103,7 @@ impl Bus {
             0xFF4F => if self.is_cgb() { self.cgb.vram_bank = (val & 1) as usize; },
             0xFF55 => self.start_hdma(val),
             0xFF68 => self.cgb.bg_spec = val,
-            0xFF69 => CgbState::write_pal(&mut self.cgb.bg_pal, &mut self.cgb.bg_spec, val),
+            0xFF69 => { self.cgb.pal_writes += 1; CgbState::write_pal(&mut self.cgb.bg_pal, &mut self.cgb.bg_spec, val); }
             0xFF6A => self.cgb.obj_spec = val,
             0xFF6B => CgbState::write_pal(&mut self.cgb.obj_pal, &mut self.cgb.obj_spec, val),
             0xFF70 => if self.is_cgb() { self.cgb.wram_bank = ((val & 0x07) as usize).max(1); },

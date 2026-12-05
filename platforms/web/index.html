@@ -26,6 +26,7 @@
     <button id="demoBtn">Run Built-in Demo</button>
     <label class="btn" id="openLbl">Open .gb / .gbc Game<input id="romInput" type="file" accept=".gb,.gbc" /></label>
     <button id="muteBtn">Sound: ON</button>
+    <button id="dmgBtn">Mode: GBC</button>
   </div>
   <div class="bezel"><canvas id="screen" width="160" height="144"></canvas></div>
   <div class="gamepad">
@@ -44,7 +45,7 @@
     const { instance } = await WebAssembly.instantiateStreaming(fetch("web_app.wasm"), {});
     const wasm = instance.exports;
 
-    let running = false, mask = 0, muted = false, audioCtx = null, nextAudio = 0;
+    let running = false, mask = 0, dbg = 0, forceDmg = 0, muted = false, audioCtx = null, nextAudio = 0;
 
     function ensureAudio() {
       if (!audioCtx) audioCtx = new AudioContext({ sampleRate: 44100 });
@@ -81,6 +82,7 @@
       if (document.activeElement) document.activeElement.blur();
     }
 
+    document.getElementById("dmgBtn").onclick = (e) => { forceDmg ^= 1; wasm.set_force_dmg(forceDmg); e.target.textContent = forceDmg ? "Mode: Classic" : "Mode: GBC"; e.target.blur(); };
     muteBtn.onclick = () => {
       ensureAudio();
       muted = !muted;

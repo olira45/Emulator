@@ -76,6 +76,7 @@ impl Cpu {
         let op = self.fetch8(bus);
         match op {
             0x00 => 4,
+            0x10 => { let _ = self.fetch8(bus); if bus.is_cgb() && bus.cgb.speed_armed { bus.cgb.double_speed = !bus.cgb.double_speed; bus.cgb.speed_armed = false; } 4 }
             0x01 => { let v = self.fetch16(bus); self.set_bc(v); 12 }
             0x11 => { let v = self.fetch16(bus); self.set_de(v); 12 }
             0x21 => { let v = self.fetch16(bus); self.set_hl(v); 12 }

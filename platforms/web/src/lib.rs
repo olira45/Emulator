@@ -73,6 +73,50 @@ pub extern "C" fn set_buttons(mask: u32) {
     GB.with(|gb| gb.borrow_mut().set_input(0, pad));
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn debug_pc() -> u32 {
+    GB.with(|gb| gb.borrow().cpu.pc as u32)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn debug_io() -> u32 {
+    GB.with(|gb| {
+        let g = gb.borrow();
+        let ret = g.bus.read16(g.cpu.sp) as u32;
+        let pal_set = g.bus.cgb.bg_pal.iter().any(|&b| b != 0xFF) as u32;
+        let flags = pal_set
+            | (u32::from(g.bus.cgb.double_speed) << 1)
+            | ((g.bus.io[0x02] as u32 & 0x81) << 2);
+        ret | (flags << 16) | ((g.bus.read(0xFF55) as u32) << 24)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn set_force_dmg(on: u32) {
+    GB.with(|gb| gb.borrow_mut().bus.force_dmg = on != 0);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn debug_more() -> u32 {
+    GB.with(|gb| {
+        let g = gb.borrow();
+        (g.bus.cgb.pal_writes.min(0xFFFF))
+            | ((u16::from_le_bytes([g.bus.cgb.bg_pal[0], g.bus.cgb.bg_pal[1]]) as u32) << 16)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn debug_bytes(addr: u32) -> u32 {
+    GB.with(|gb| {
+        let g = gb.borrow();
+        let a = addr as u16;
+        (g.bus.read(a) as u32)
+            | ((g.bus.read(a.wrapping_add(1)) as u32) << 8)
+            | ((g.bus.read(a.wrapping_add(2)) as u32) << 16)
+            | ((g.bus.read(a.wrapping_add(3)) as u32) << 24)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

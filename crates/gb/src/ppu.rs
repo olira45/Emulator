@@ -41,12 +41,16 @@ impl Ppu {
             if (self.ly as usize) < SCREEN_HEIGHT {
                 self.render_scanline(bus, self.ly as usize);
                 bus.step_hdma_hblank();
+                if (bus.io[0x41] & 0x08) != 0 { bus.io[0x0F] |= 0x02; }
             }
             self.ly = (self.ly + 1) % 154;
             if self.ly == 0 { self.win_line = 0; }
             bus.io[0x44] = self.ly;
+            if self.ly == bus.io[0x45] && (bus.io[0x41] & 0x40) != 0 { bus.io[0x0F] |= 0x02; }
+            if self.ly < 144 && (bus.io[0x41] & 0x20) != 0 { bus.io[0x0F] |= 0x02; }
             if self.ly == 144 {
                 bus.io[0x0F] |= 0x01;
+                if (bus.io[0x41] & 0x10) != 0 { bus.io[0x0F] |= 0x02; }
                 frame_done = true;
             }
         }
@@ -107,7 +111,7 @@ impl Ppu {
                 bg_color_ids[x] = color_id;
                 bg_priority[x] = is_cgb && bg_master && (attr & 0x80) != 0 && color_id != 0;
                 if is_cgb {
-                    CgbState::color(&bus.cgb.bg_pal, (attr & 0x07) as usize, color_id as usize)
+                    CgbState::color(&bus.cgb.bg_pal, (attr & 0x07) as usize, if bus.cgb.pal_writes == 0 { ((bgp >> (color_id * 2)) & 0x03) as usize } else { color_id as usize })
                 } else {
                     DMG_PALETTE[((bgp >> (color_id * 2)) & 0x03) as usize]
                 }

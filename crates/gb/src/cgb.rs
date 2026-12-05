@@ -9,6 +9,7 @@ pub struct CgbState {
     pub obj_spec: u8,
     pub double_speed: bool,
     pub speed_armed: bool,
+    pub pal_writes: u32,
 }
 
 impl CgbState {
@@ -18,12 +19,13 @@ impl CgbState {
             wram_bank: 1,
             vram_bank1: [0; 0x2000],
             vram_bank: 0,
-            bg_pal: [0xFF; 64],
-            obj_pal: [0xFF; 64],
+            bg_pal: [0xFF,0x7F, 0xD6,0x5A, 0x4A,0x29, 0x00,0x00].repeat(8).try_into().unwrap(),
+            obj_pal: [0xFF,0x7F, 0xD6,0x5A, 0x4A,0x29, 0x00,0x00].repeat(8).try_into().unwrap(),
             bg_spec: 0,
             obj_spec: 0,
             double_speed: false,
             speed_armed: false,
+            pal_writes: 0,
         }
     }
 
