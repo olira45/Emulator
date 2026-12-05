@@ -1,0 +1,23 @@
+# Rust build outputs
+/target/
+**/*.rs.bk
+
+# Android / Gradle build outputs
+.gradle/
+/platforms/android/build/
+/platforms/android/*/build/
+*.apk
+*.aab
+local.properties
+
+# Web / Node build outputs
+node_modules/
+/platforms/web/pkg/
+/platforms/web/dist/
+
+# Editor & OS files
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
