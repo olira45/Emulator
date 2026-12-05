@@ -1,0 +1,13 @@
+[package]
+name = "android-core"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "emulator_android"
+crate-type = ["cdylib"]
+
+[dependencies]
+emu-common = { path = "../../crates/emu-common" }
+gb = { path = "../../crates/gb" }
+jni = "0.21"

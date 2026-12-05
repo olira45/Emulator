@@ -4,6 +4,7 @@ members = [
     "crates/emu-common",
     "crates/gb",
     "platforms/web",
+    "platforms/android-core",
 ]
 
 [workspace.package]
