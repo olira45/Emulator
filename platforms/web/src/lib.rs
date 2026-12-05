@@ -6,6 +6,7 @@ use gb::GameBoy;
 thread_local! {
     static GB: RefCell<GameBoy> = RefCell::new(GameBoy::new());
     static ROM_BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    static AUDIO_BUF: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
 }
 
 #[unsafe(no_mangle)]
@@ -27,7 +28,15 @@ pub extern "C" fn load_rom() -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn step_frame() {
-    GB.with(|gb| gb.borrow_mut().step_frame());
+    AUDIO_BUF.with(|audio| {
+        let mut out = audio.borrow_mut();
+        out.clear();
+        GB.with(|gb| {
+            let mut gb = gb.borrow_mut();
+            gb.step_frame();
+            gb.drain_audio_samples(&mut out);
+        });
+    });
 }
 
 #[unsafe(no_mangle)]
@@ -38,6 +47,16 @@ pub extern "C" fn frame_ptr() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn frame_len() -> usize {
     GB.with(|gb| gb.borrow().frame_buffer().len())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn audio_ptr() -> *const f32 {
+    AUDIO_BUF.with(|a| a.borrow().as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn audio_len() -> usize {
+    AUDIO_BUF.with(|a| a.borrow().len())
 }
 
 #[unsafe(no_mangle)]
@@ -59,9 +78,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn wasm_bridge_steps_frame() {
+    fn wasm_bridge_steps_frame_and_audio() {
         step_frame();
         assert_eq!(frame_len(), 160 * 144 * 4);
         assert!(!frame_ptr().is_null());
+        assert!(audio_len() > 0);
+        assert!(!audio_ptr().is_null());
     }
 }

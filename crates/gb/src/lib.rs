@@ -1,3 +1,4 @@
+pub mod apu;
 pub mod bus;
 pub mod cartridge;
 pub mod cpu;
@@ -74,6 +75,7 @@ impl Console for GameBoy {
         loop {
             let cycles = self.cpu.step(&mut self.bus);
             self.bus.step_timer(cycles);
+            self.bus.apu.step(cycles);
             cycles_ran += cycles;
             if self.ppu.step(&mut self.bus, cycles) || cycles_ran >= 70_248 {
                 break;
@@ -85,7 +87,9 @@ impl Console for GameBoy {
         &self.ppu.frame_buf
     }
 
-    fn drain_audio_samples(&mut self, _out: &mut Vec<f32>) {}
+    fn drain_audio_samples(&mut self, out: &mut Vec<f32>) {
+        self.bus.apu.drain_samples(out);
+    }
 
     fn set_input(&mut self, port: usize, state: JoypadState) {
         if port == 0 {
@@ -103,17 +107,11 @@ mod tests {
         let mut rom = vec![0u8; 0x8000];
         rom[0x0134..0x013B].copy_from_slice(b"TESTROM");
 
-        // Machine code at 0x0100: draw a solid dark tile at top-left, then loop
         let code = [
-            0x3E, 0xFF,       // LD A, 0xFF
-            0x21, 0x10, 0x80, // LD HL, 0x8010 (tile #1)
-            0x22,             // LD (HL+), A
-            0x77,             // LD (HL), A
-            0x3E, 0x01,       // LD A, 0x01
-            0xEA, 0x00, 0x98, // LD (0x9800), A (place tile #1 at top-left)
-            0x3E, 0xE4,       // LD A, 0xE4
-            0xE0, 0x47,       // LDH (BGP), A
-            0x18, 0xFE,       // JR -2 (loop)
+            0x3E, 0xFF, 0x21, 0x10, 0x80, 0x22, 0x77,
+            0x3E, 0x01, 0xEA, 0x00, 0x98,
+            0x3E, 0xE4, 0xE0, 0x47,
+            0x18, 0xFE,
         ];
         rom[0x0100..0x0100 + code.len()].copy_from_slice(&code);
 
@@ -123,5 +121,9 @@ mod tests {
 
         gb.step_frame();
         assert_eq!(&gb.frame_buffer()[0..4], &[15, 56, 15, 255]);
+
+        let mut audio = Vec::new();
+        gb.drain_audio_samples(&mut audio);
+        assert!(!audio.is_empty());
     }
 }

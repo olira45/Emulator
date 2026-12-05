@@ -8,6 +8,8 @@
     body { margin: 0; min-height: 100vh; background: #14161a; color: #f0f2f5; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 10px; box-sizing: border-box; }
     .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; }
     button, label.btn { background: #2b6cb0; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    #muteBtn { background: #2f855a; }
+    #muteBtn.muted { background: #718096; }
     input[type="file"] { display: none; }
     .bezel { background: #2d3139; padding: 12px; border-radius: 12px; }
     canvas { display: block; height: min(432px, 50vh); width: auto; max-width: 90vw; aspect-ratio: 160 / 144; background: #9bbc0f; image-rendering: pixelated; border-radius: 4px; }
@@ -22,7 +24,8 @@
 <body>
   <div class="row">
     <button id="demoBtn">Run Built-in Demo</button>
-    <label class="btn">Open .gb / .gbc Game<input id="romInput" type="file" accept=".gb,.gbc" /></label>
+    <label class="btn" id="openLbl">Open .gb / .gbc Game<input id="romInput" type="file" accept=".gb,.gbc" /></label>
+    <button id="muteBtn">Sound: ON</button>
   </div>
   <div class="bezel"><canvas id="screen" width="160" height="144"></canvas></div>
   <div class="gamepad">
@@ -37,11 +40,40 @@
   <script type="module">
     const ctx = document.getElementById("screen").getContext("2d");
     const statusEl = document.getElementById("status");
+    const muteBtn = document.getElementById("muteBtn");
     const { instance } = await WebAssembly.instantiateStreaming(fetch("web_app.wasm"), {});
     const wasm = instance.exports;
-    let running = false, mask = 0;
+
+    let running = false, mask = 0, muted = false, audioCtx = null, nextAudio = 0;
+
+    function ensureAudio() {
+      if (!audioCtx) audioCtx = new AudioContext({ sampleRate: 44100 });
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function playFrameAudio() {
+      if (!audioCtx || muted) return;
+      const len = wasm.audio_len();
+      if (len < 2) return;
+      const raw = new Float32Array(wasm.memory.buffer, wasm.audio_ptr(), len);
+      const frames = len >> 1;
+      const buf = audioCtx.createBuffer(2, frames, 44100);
+      const l = buf.getChannelData(0), r = buf.getChannelData(1);
+      for (let i = 0; i < frames; i++) { l[i] = raw[i * 2]; r[i] = raw[i * 2 + 1]; }
+      const now = audioCtx.currentTime;
+      if (nextAudio < now) nextAudio = now + 0.04;
+      if (nextAudio <= now + 0.25) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.connect(audioCtx.destination);
+        src.start(nextAudio);
+        nextAudio += buf.duration;
+      }
+    }
 
     function loadRom(bytes, name) {
+      ensureAudio();
+      nextAudio = 0;
       const ptr = wasm.alloc_rom(bytes.length);
       new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
       running = wasm.load_rom() === 1;
@@ -49,6 +81,14 @@
       if (document.activeElement) document.activeElement.blur();
     }
 
+    muteBtn.onclick = () => {
+      ensureAudio();
+      muted = !muted;
+      muteBtn.textContent = muted ? "Sound: OFF" : "Sound: ON";
+      muteBtn.classList.toggle("muted", muted);
+      muteBtn.blur();
+    };
+    document.getElementById("openLbl").onclick = () => ensureAudio();
     document.getElementById("demoBtn").onclick = () => {
       const rom = new Uint8Array(0x8000);
       rom.set([68, 69, 77, 79], 0x0134);
@@ -61,11 +101,11 @@
       if (f) loadRom(new Uint8Array(await f.arrayBuffer()), f.name);
     };
     const keys = { ArrowRight:0, ArrowLeft:1, ArrowUp:2, ArrowDown:3, KeyX:4, KeyZ:5, ShiftLeft:6, ShiftRight:6, Enter:7 };
-    window.addEventListener("keydown", (e) => { if (e.code in keys) { e.preventDefault(); mask |= 1 << keys[e.code]; wasm.set_buttons(mask); } });
+    window.addEventListener("keydown", (e) => { if (e.code in keys) { e.preventDefault(); ensureAudio(); mask |= 1 << keys[e.code]; wasm.set_buttons(mask); } });
     window.addEventListener("keyup", (e) => { if (e.code in keys) { e.preventDefault(); mask &= ~(1 << keys[e.code]); wasm.set_buttons(mask); } });
     for (const b of document.querySelectorAll("[data-bit]")) {
       const bit = +b.dataset.bit;
-      const down = (e) => { e.preventDefault(); mask |= 1 << bit; wasm.set_buttons(mask); };
+      const down = (e) => { e.preventDefault(); ensureAudio(); mask |= 1 << bit; wasm.set_buttons(mask); };
       const up = (e) => { e.preventDefault(); mask &= ~(1 << bit); wasm.set_buttons(mask); };
       b.onpointerdown = down; b.onpointerup = up; b.onpointercancel = up; b.onpointerleave = up;
     }
@@ -73,7 +113,7 @@
     (function loop(now) {
       acc += Math.min(now - last, 50); last = now;
       if (running) {
-        while (acc >= 16.67) { wasm.step_frame(); acc -= 16.67; }
+        while (acc >= 16.67) { wasm.step_frame(); playFrameAudio(); acc -= 16.67; }
         const px = new Uint8ClampedArray(wasm.memory.buffer, wasm.frame_ptr(), wasm.frame_len());
         ctx.putImageData(new ImageData(px, 160, 144), 0, 0);
       }

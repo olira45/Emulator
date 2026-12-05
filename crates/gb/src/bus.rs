@@ -1,8 +1,10 @@
+use crate::apu::Apu;
 use crate::cartridge::Cartridge;
 use emu_common::{Button, JoypadState};
 
 pub struct Bus {
     pub cartridge: Option<Cartridge>,
+    pub apu: Apu,
     pub vram: [u8; 0x2000],
     pub wram: [u8; 0x2000],
     pub oam: [u8; 0x00A0],
@@ -19,6 +21,7 @@ impl Bus {
     pub fn new() -> Self {
         let mut bus = Self {
             cartridge: None,
+            apu: Apu::new(),
             vram: [0; 0x2000],
             wram: [0; 0x2000],
             oam: [0; 0x00A0],
@@ -30,11 +33,12 @@ impl Bus {
             div_cycles: 0,
             tima_cycles: 0,
         };
-        bus.io[0x40] = 0x91; // LCD on at power-up
+        bus.io[0x40] = 0x91;
         bus
     }
 
     pub fn reset(&mut self) {
+        self.apu.reset();
         self.vram.fill(0);
         self.wram.fill(0);
         self.oam.fill(0);
@@ -57,6 +61,7 @@ impl Bus {
             0xFE00..=0xFE9F => self.oam[(addr - 0xFE00) as usize],
             0xFEA0..=0xFEFF => 0xFF,
             0xFF00 => self.read_joypad(),
+            0xFF10..=0xFF3F => self.apu.read_reg(addr),
             0xFF01..=0xFF7F => self.io[(addr - 0xFF00) as usize],
             0xFF80..=0xFFFE => self.hram[(addr - 0xFF80) as usize],
             0xFFFF => self.ie,
@@ -91,6 +96,7 @@ impl Bus {
                 self.io[0x04] = 0;
                 self.div_cycles = 0;
             }
+            0xFF10..=0xFF3F => self.apu.write_reg(addr, val),
             0xFF46 => {
                 self.io[0x46] = val;
                 let base = (val as u16) << 8;
@@ -202,11 +208,20 @@ mod tests {
     #[test]
     fn timer_overflow_triggers_interrupt() {
         let mut bus = Bus::new();
-        bus.write(0xFF06, 0x80); // Reload value TMA = 0x80
-        bus.write(0xFF05, 0xFF); // TIMA = 0xFF (about to overflow)
-        bus.write(0xFF07, 0x05); // Timer ON, 16-cycle speed
+        bus.write(0xFF06, 0x80);
+        bus.write(0xFF05, 0xFF);
+        bus.write(0xFF07, 0x05);
         bus.step_timer(16);
         assert_eq!(bus.io[0x05], 0x80);
         assert_eq!(bus.io[0x0F] & 0x04, 0x04);
+    }
+
+    #[test]
+    fn apu_registers_route_through_bus() {
+        let mut bus = Bus::new();
+        bus.write(0xFF26, 0x80);
+        bus.write(0xFF12, 0xF0);
+        bus.write(0xFF14, 0x80);
+        assert_eq!(bus.read(0xFF26) & 0x01, 0x01);
     }
 }
