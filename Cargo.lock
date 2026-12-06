@@ -10,6 +10,7 @@ dependencies = [
  "gb",
  "jni",
  "nes",
+ "snes",
 ]
 
 [[package]]
@@ -142,6 +143,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "snes"
+version = "0.1.0"
+dependencies = [
+ "emu-common",
+]
+
+[[package]]
 name = "syn"
 version = "2.0.119"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -195,6 +203,7 @@ dependencies = [
  "emu-common",
  "gb",
  "nes",
+ "snes",
 ]
 
 [[package]]

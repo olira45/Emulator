@@ -4,6 +4,7 @@ members = [
     "crates/emu-common",
     "crates/gb",
     "crates/nes",
+    "crates/snes",
     "platforms/web",
     "platforms/android-core",
 ]

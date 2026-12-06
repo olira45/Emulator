@@ -2,11 +2,12 @@ use std::cell::{Cell, RefCell};
 use emu_common::{Button, Console, JoypadState};
 use gb::GameBoy;
 use nes::Nes;
+use snes::Snes;
 
-enum Active { Gb(GameBoy), Nes(Nes) }
+enum Active { Gb(GameBoy), Nes(Nes), Snes(Snes) }
 impl Active {
-    fn as_console(&self) -> &dyn Console { match self { Self::Gb(g) => g, Self::Nes(n) => n } }
-    fn as_console_mut(&mut self) -> &mut dyn Console { match self { Self::Gb(g) => g, Self::Nes(n) => n } }
+    fn as_console(&self) -> &dyn Console { match self { Self::Gb(g) => g, Self::Nes(n) => n, Self::Snes(s) => s } }
+    fn as_console_mut(&mut self) -> &mut dyn Console { match self { Self::Gb(g) => g, Self::Nes(n) => n, Self::Snes(s) => s } }
 }
 
 thread_local! {
@@ -19,6 +20,21 @@ thread_local! {
 #[unsafe(no_mangle)]
 pub extern "C" fn alloc_rom(len: usize) -> *mut u8 {
     ROM_BUF.with(|b| { let mut v = b.borrow_mut(); v.resize(len, 0); v.as_mut_ptr() })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn load_rom_kind(kind: u32) -> u32 {
+    ROM_BUF.with(|buf| {
+        let rom = buf.borrow();
+        let mut next = match kind {
+            2 => Active::Nes(Nes::new()),
+            3 => Active::Snes(Snes::new()),
+            1 => { let mut g = GameBoy::new(); g.bus.force_dmg = FORCE_DMG.get(); Active::Gb(g) }
+            _ if rom.starts_with(b"NES\x1a") => Active::Nes(Nes::new()),
+            _ => { let mut g = GameBoy::new(); g.bus.force_dmg = FORCE_DMG.get(); Active::Gb(g) }
+        };
+        if next.as_console_mut().load_rom(&rom).is_ok() { EMU.with(|e| *e.borrow_mut() = next); 1 } else { 0 }
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -50,7 +66,7 @@ pub extern "C" fn load_rom() -> u32 {
     pad.set(Button::Right, (mask & 1) != 0); pad.set(Button::Left, (mask & 2) != 0);
     pad.set(Button::Up, (mask & 4) != 0); pad.set(Button::Down, (mask & 8) != 0);
     pad.set(Button::A, (mask & 16) != 0); pad.set(Button::B, (mask & 32) != 0);
-    pad.set(Button::Select, (mask & 64) != 0); pad.set(Button::Start, (mask & 128) != 0);
+    pad.set(Button::Select, (mask & 64) != 0); pad.set(Button::Start, (mask & 128) != 0); pad.set(Button::X, (mask & 256) != 0); pad.set(Button::Y, (mask & 512) != 0); pad.set(Button::L, (mask & 1024) != 0); pad.set(Button::R, (mask & 2048) != 0);
     EMU.with(|e| e.borrow_mut().as_console_mut().set_input(0, pad));
 }
 

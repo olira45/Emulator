@@ -6,11 +6,12 @@ use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JFloatArray, JIntArray};
 use jni::sys::{jboolean, jint};
 use nes::Nes;
+use snes::Snes;
 
-enum Active { Gb(GameBoy), Nes(Nes) }
+enum Active { Gb(GameBoy), Nes(Nes), Snes(Snes) }
 impl Active {
-    fn as_console(&self) -> &dyn Console { match self { Self::Gb(g) => g, Self::Nes(n) => n } }
-    fn as_console_mut(&mut self) -> &mut dyn Console { match self { Self::Gb(g) => g, Self::Nes(n) => n } }
+    fn as_console(&self) -> &dyn Console { match self { Self::Gb(g) => g, Self::Nes(n) => n, Self::Snes(s) => s } }
+    fn as_console_mut(&mut self) -> &mut dyn Console { match self { Self::Gb(g) => g, Self::Nes(n) => n, Self::Snes(s) => s } }
 }
 
 struct AndroidEmu { active: Active, argb: Vec<i32>, audio: Vec<f32> }
@@ -27,7 +28,7 @@ fn mask_to_joypad(mask: u32) -> JoypadState {
     pad.set(Button::Right, (mask & 1) != 0); pad.set(Button::Left, (mask & 2) != 0);
     pad.set(Button::Up, (mask & 4) != 0); pad.set(Button::Down, (mask & 8) != 0);
     pad.set(Button::A, (mask & 16) != 0); pad.set(Button::B, (mask & 32) != 0);
-    pad.set(Button::Select, (mask & 64) != 0); pad.set(Button::Start, (mask & 128) != 0);
+    pad.set(Button::Select, (mask & 64) != 0); pad.set(Button::Start, (mask & 128) != 0); pad.set(Button::X, (mask & 256) != 0); pad.set(Button::Y, (mask & 512) != 0); pad.set(Button::L, (mask & 1024) != 0); pad.set(Button::R, (mask & 2048) != 0);
     pad
 }
 
@@ -44,7 +45,7 @@ pub extern "system" fn Java_com_olira45_emulator_NativeBridge_screenHeight(_e: J
 #[unsafe(no_mangle)] #[allow(non_snake_case)]
 pub extern "system" fn Java_com_olira45_emulator_NativeBridge_loadRom(env: JNIEnv<'_>, _c: JClass<'_>, rom: JByteArray<'_>) -> jboolean {
     let Ok(bytes) = env.convert_byte_array(&rom) else { return 0; };
-    let mut next = if bytes.starts_with(b"NES\x1a") { Active::Nes(Nes::new()) } else { Active::Gb(GameBoy::new()) };
+    let mut next = if bytes.starts_with(b"NES\x1a") { Active::Nes(Nes::new()) } else if bytes.len() >= 0x8000 && bytes.get(0x0104..0x0108) != Some(&[0xCE,0xED,0x66,0x66][..]) && bytes.get(0x0134..0x0138) != Some(b"DEMO".as_slice()) { Active::Snes(Snes::new()) } else { Active::Gb(GameBoy::new()) };
     if next.as_console_mut().load_rom(&bytes).is_ok() { emu().lock().unwrap().active = next; 1 } else { 0 }
 }
 
