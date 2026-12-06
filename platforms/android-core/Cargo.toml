@@ -10,4 +10,5 @@ crate-type = ["cdylib"]
 [dependencies]
 emu-common = { path = "../../crates/emu-common" }
 gb = { path = "../../crates/gb" }
+nes = { path = "../../crates/nes" }
 jni = "0.21"

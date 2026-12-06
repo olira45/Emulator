@@ -36,7 +36,7 @@ public final class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER);
         bar.setPadding(dp(8), dp(8), dp(8), dp(8));
         Button demoBtn = actionBtn("Demo", 0xFF2B6CB0);
-        openBtn = actionBtn("Open .gb / .gbc", 0xFF2F855A);
+        openBtn = actionBtn("Open .gb / .gbc / .nes", 0xFF2F855A);
         demoBtn.setOnClickListener(v -> startRom(buildDemoRom(), "Sprite Demo"));
         openBtn.setOnClickListener(v -> pickRom());
         bar.addView(demoBtn);

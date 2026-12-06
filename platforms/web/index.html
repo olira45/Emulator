@@ -24,7 +24,7 @@
 <body>
   <div class="row">
     <button id="demoBtn">Run Built-in Demo</button>
-    <label class="btn" id="openLbl">Open .gb / .gbc Game<input id="romInput" type="file" accept=".gb,.gbc" /></label>
+    <label class="btn" id="openLbl">Open .gb / .gbc / .nes<input id="romInput" type="file" accept=".gb,.gbc,.nes" /></label>
     <button id="muteBtn">Sound: ON</button>
     <button id="dmgBtn">Mode: GBC</button>
   </div>
@@ -78,6 +78,7 @@
       const ptr = wasm.alloc_rom(bytes.length);
       new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
       running = wasm.load_rom() === 1;
+      if (running) { const w = wasm.screen_width(), h = wasm.screen_height(); ctx.canvas.width = w; ctx.canvas.height = h; ctx.canvas.style.aspectRatio = w + " / " + h; }
       statusEl.textContent = running ? "Playing: " + name : "Could not load ROM.";
       if (document.activeElement) document.activeElement.blur();
     }
@@ -117,7 +118,7 @@
       if (running) {
         while (acc >= 16.67) { wasm.step_frame(); playFrameAudio(); acc -= 16.67; }
         const px = new Uint8ClampedArray(wasm.memory.buffer, wasm.frame_ptr(), wasm.frame_len());
-        ctx.putImageData(new ImageData(px, 160, 144), 0, 0);
+        ctx.putImageData(new ImageData(px, ctx.canvas.width, ctx.canvas.height), 0, 0);
       }
       requestAnimationFrame(loop);
     })(last);

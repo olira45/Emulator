@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/emu-common",
     "crates/gb",
+    "crates/nes",
     "platforms/web",
     "platforms/android-core",
 ]
