@@ -32,10 +32,11 @@
   <div class="row">
     <button id="gbDemoBtn">GB Demo</button>
     <button id="snesDemoBtn">SNES Demo</button>
-    <label class="btn" id="openLbl">Open Game (.gb / .nes / .sfc)<input id="romInput" type="file" accept=".gb,.gbc,.nes,.sfc,.smc" /></label>
+    <button id="gbaDemoBtn">GBA Demo</button>
+    <label class="btn" id="openLbl">Open Game (.gb/.nes/.sfc/.gba)<input id="romInput" type="file" accept=".gb,.gbc,.nes,.sfc,.smc,.gba" /></label>
     <button id="muteBtn">Sound: ON</button>
   </div>
-  <div class="bezel"><canvas id="screen" width="256" height="224"></canvas></div>
+  <div class="bezel"><canvas id="screen" width="240" height="160"></canvas></div>
   <div class="shoulder">
     <button data-bit="10">L</button>
     <button data-bit="11">R</button>
@@ -131,20 +132,38 @@
 
     document.getElementById("snesDemoBtn").onclick = () => {
       const rom = new Uint8Array(0x8000);
-      rom.set([83, 78, 69, 83], 0x7FC0); // "SNES"
+      rom.set([83, 78, 69, 83], 0x7FC0);
       rom.set([0xFF, 0xFF, 0x00, 0x00], 0x7FDC);
-      rom[0x7FFD] = 0x80; // Reset vector -> $8000
-      // 65C816 code: SEP #$20; LDA #$0F; STA $2100; STZ $2121; LDA #$1F; STA $2122; STZ $2122; JMP $8012
+      rom[0x7FFD] = 0x80;
       const code = [0xE2,0x20, 0xA9,0x0F,0x8D,0x00,0x21, 0x9C,0x21,0x21, 0xA9,0x1F,0x8D,0x22,0x21, 0x9C,0x22,0x21, 0x4C,0x12,0x80];
       rom.set(code, 0);
       loadRomBytes(rom, "Built-in SNES Demo", 3);
+    };
+
+    document.getElementById("gbaDemoBtn").onclick = () => {
+      const rom = new Uint8Array(0x200);
+      rom.set([71, 66, 65, 68, 69, 77, 79], 0xA0); // Title "GBADEMO"
+      // ARM Code at 0x00: B 0xC0 (EA00002E)
+      rom[0] = 0x2E; rom[1] = 0x00; rom[2] = 0x00; rom[3] = 0xEA;
+      // ARM Code at 0xC0: Set DISPCNT Mode 3 (0x0403), fill VRAM (0x06000000) with Blue (0x7C00), loop
+      // MOV R0, #0x04000000; MOV R1, #0x0403; STR R1, [R0]; MOV R0, #0x06000000; MOV R1, #0x7C00; STRH R1, [R0]; B -2
+      rom.set([
+        0x01, 0x02, 0xA0, 0xE3,  // MOV R0, #0x04000000
+        0x03, 0x1C, 0xA0, 0xE3,  // MOV R1, #0x0403 (Mode 3, BG2 ON)
+        0x00, 0x10, 0x80, 0xE5,  // STR R1, [R0]
+        0x06, 0x01, 0xA0, 0xE3,  // MOV R0, #0x06000000
+        0x1F, 0x1C, 0xA0, 0xE3,  // MOV R1, #0x001F (Bright Red)
+        0xB0, 0x10, 0xC0, 0xE1,  // STRH R1, [R0]
+        0xFE, 0xFF, 0xFF, 0xEA   // B -2 (loop)
+      ], 0xC0);
+      loadRomBytes(rom, "Built-in GBA Demo", 4);
     };
 
     document.getElementById("romInput").onchange = async (e) => {
       const f = e.target.files[0];
       if (f) {
         const low = f.name.toLowerCase();
-        const kind = low.endsWith(".nes") ? 2 : (low.endsWith(".sfc") || low.endsWith(".smc")) ? 3 : 1;
+        const kind = low.endsWith(".nes") ? 2 : (low.endsWith(".sfc") || low.endsWith(".smc")) ? 3 : low.endsWith(".gba") ? 4 : 1;
         loadRomBytes(new Uint8Array(await f.arrayBuffer()), f.name, kind);
       }
     };
@@ -184,14 +203,10 @@
           ctx.putImageData(new ImageData(px, w, h), 0, 0);
 
           if (framesRan % 30 === 0) {
-            const dbg = wasm.snes_debug();
-            const pc = (dbg & 0xFFFF).toString(16).padStart(4, '0');
-            const op0 = ((dbg >> 16) & 0xFF).toString(16).padStart(2, '0');
-            const op1 = (dbg >>> 24).toString(16).padStart(2, '0');
-            statusEl.textContent = `${currentGame} (F:${framesRan}) | PC=${pc} OP=${op0} ${op1}`;
+            statusEl.textContent = `Playing: ${currentGame} (Frames: ${framesRan})`;
           }
         } catch (err) {
-          console.error("Frame step error:", err);
+          console.error("Frame error:", err);
         }
       }
       requestAnimationFrame(loop);

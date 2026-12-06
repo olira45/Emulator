@@ -153,6 +153,29 @@ impl Bus {
         }
     }
 
+    
+    fn run_dma(&mut self, ch: usize) {
+        let base = 0x0B0 + ch * 12;
+        let cnt = self.read16(0x04000000 + base as u32 + 10);
+        if (cnt & 0x8000) == 0 { return; } // Not enabled
+        if ((cnt >> 12) & 3) != 0 { return; } // Immediate mode
+        let mut src = self.read32(0x04000000 + base as u32);
+        let mut dst = self.read32(0x04000000 + base as u32 + 4);
+        let count = match self.read16(0x04000000 + base as u32 + 8) { 0 => if ch == 3 { 0x10000 } else { 0x4000 }, c => c as usize };
+        let is_32 = (cnt & 0x0400) != 0;
+        let src_step: i32 = match (cnt >> 7) & 3 { 0 => if is_32 { 4 } else { 2 }, 1 => if is_32 { -4 } else { -2 }, _ => 0 };
+        let dst_step: i32 = match (cnt >> 5) & 3 { 0 | 3 => if is_32 { 4 } else { 2 }, 1 => if is_32 { -4 } else { -2 }, _ => 0 };
+        for _ in 0..count {
+            if is_32 {
+                let v = self.read32(src); self.write32(dst, v);
+                src = (src as i32 + src_step) as u32; dst = (dst as i32 + dst_step) as u32;
+            } else {
+                let v = self.read16(src); self.write16(dst, v);
+                src = (src as i32 + src_step) as u32; dst = (dst as i32 + dst_step) as u32;
+            }
+        }
+    }
+
     fn write_io8(&mut self, off: u32, val: u8) {
         self.io[off as usize] = val;
         match off {
@@ -191,6 +214,10 @@ impl Bus {
                     if is_hi { self.timer_reload[tmr] = (self.timer_reload[tmr] & 0x00FF) | ((val as u16) << 8); }
                     else { self.timer_reload[tmr] = (self.timer_reload[tmr] & 0xFF00) | (val as u16); }
                 }
+            }
+            0x0BA | 0x0C6 | 0x0D2 | 0x0DE => {
+                let ch = match off { 0x0BA => 0, 0x0C6 => 1, 0x0D2 => 2, _ => 3 };
+                self.run_dma(ch);
             }
             0x200 => self.interrupt_enable = (self.interrupt_enable & 0xFF00) | (val as u16),
             0x201 => self.interrupt_enable = (self.interrupt_enable & 0x00FF) | ((val as u16) << 8),
