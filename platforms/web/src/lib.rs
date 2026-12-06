@@ -3,11 +3,12 @@ use emu_common::{Button, Console, JoypadState};
 use gb::GameBoy;
 use nes::Nes;
 use snes::Snes;
+use gba::Gba;
 
-enum Active { Gb(GameBoy), Nes(Nes), Snes(Snes) }
+enum Active { Gb(GameBoy), Nes(Nes), Snes(Snes), Gba(Gba) }
 impl Active {
-    fn as_console(&self) -> &dyn Console { match self { Self::Gb(g) => g, Self::Nes(n) => n, Self::Snes(s) => s } }
-    fn as_console_mut(&mut self) -> &mut dyn Console { match self { Self::Gb(g) => g, Self::Nes(n) => n, Self::Snes(s) => s } }
+    fn as_console(&self) -> &dyn Console { match self { Self::Gb(g) => g, Self::Nes(n) => n, Self::Snes(s) => s, Self::Gba(g) => g } }
+    fn as_console_mut(&mut self) -> &mut dyn Console { match self { Self::Gb(g) => g, Self::Nes(n) => n, Self::Snes(s) => s, Self::Gba(g) => g } }
 }
 
 thread_local! {
@@ -29,6 +30,7 @@ pub extern "C" fn load_rom_kind(kind: u32) -> u32 {
         let mut next = match kind {
             2 => Active::Nes(Nes::new()),
             3 => Active::Snes(Snes::new()),
+            4 => Active::Gba(Gba::new()),
             1 => { let mut g = GameBoy::new(); g.bus.force_dmg = FORCE_DMG.get(); Active::Gb(g) }
             _ if rom.starts_with(b"NES\x1a") => Active::Nes(Nes::new()),
             _ => { let mut g = GameBoy::new(); g.bus.force_dmg = FORCE_DMG.get(); Active::Gb(g) }
@@ -82,4 +84,32 @@ mod tests {
         unsafe { std::ptr::copy_nonoverlapping(rom.as_ptr(), ptr, rom.len()); }
         assert_eq!(load_rom(), 1); assert_eq!(screen_width(), 256); assert_eq!(screen_height(), 240);
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn switches_between_gb_and_nes() {
+        step_frame(); assert_eq!(screen_width(), 160);
+        let mut rom = vec![0u8; 16 + 16384 + 8192];
+        rom[0..4].copy_from_slice(b"NES\x1a"); rom[4] = 1; rom[5] = 1;
+        let ptr = alloc_rom(rom.len());
+        unsafe { std::ptr::copy_nonoverlapping(rom.as_ptr(), ptr, rom.len()); }
+        assert_eq!(load_rom(), 1); assert_eq!(screen_width(), 256); assert_eq!(screen_height(), 240);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn snes_debug() -> u32 {
+    EMU.with(|e| {
+        if let Active::Snes(s) = &mut *e.borrow_mut() {
+            let pc = s.cpu.pc as u32;
+            let op0 = s.bus.read(s.cpu.pbr, s.cpu.pc) as u32;
+            let op1 = s.bus.read(s.cpu.pbr, s.cpu.pc.wrapping_add(1)) as u32;
+            (pc & 0xFFFF) | (op0 << 16) | (op1 << 24)
+        } else {
+            0
+        }
+    })
 }

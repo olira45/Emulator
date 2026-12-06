@@ -3,41 +3,60 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Emulator — Game Boy</title>
+  <title>Nintendo Multi-Emulator</title>
   <style>
-    body { margin: 0; min-height: 100vh; background: #14161a; color: #f0f2f5; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 10px; box-sizing: border-box; }
-    .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; }
+    body { margin: 0; min-height: 100vh; background: #14161a; color: #f0f2f5; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px; box-sizing: border-box; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center; }
     button, label.btn { background: #2b6cb0; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
     #muteBtn { background: #2f855a; }
     #muteBtn.muted { background: #718096; }
     input[type="file"] { display: none; }
-    .bezel { background: #2d3139; padding: 12px; border-radius: 12px; }
-    canvas { display: block; height: min(432px, 50vh); width: auto; max-width: 90vw; aspect-ratio: 160 / 144; background: #9bbc0f; image-rendering: pixelated; border-radius: 4px; }
-    .gamepad { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: center; user-select: none; touch-action: manipulation; }
-    .dpad { display: grid; grid-template-columns: repeat(3, 40px); gap: 4px; }
+    .bezel { background: #2d3139; padding: 10px; border-radius: 12px; }
+    canvas { display: block; height: min(440px, 48vh); width: auto; max-width: 90vw; background: #000; image-rendering: pixelated; border-radius: 4px; }
+    .gamepad { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; user-select: none; touch-action: manipulation; }
+    .dpad { display: grid; grid-template-columns: repeat(3, 38px); gap: 4px; }
     .dpad button { padding: 9px 0; background: #3a3f4b; }
+    .shoulder { display: flex; gap: 60px; margin-bottom: 2px; }
+    .shoulder button { background: #4a5160; border-radius: 8px; padding: 6px 20px; font-size: 12px; }
     .mid button { background: #4a5160; border-radius: 999px; padding: 6px 12px; font-size: 11px; }
-    .ab button { width: 48px; height: 48px; border-radius: 50%; background: #9b2c5e; font-size: 15px; padding: 0; }
+    .snes-btns { display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); gap: 2px; align-items: center; justify-items: center; }
+    .snes-btns button { width: 38px; height: 38px; border-radius: 50%; font-size: 13px; padding: 0; font-weight: bold; }
+    .btn-x { background: #2563eb; grid-column: 2; grid-row: 1; }
+    .btn-y { background: #16a34a; grid-column: 1; grid-row: 2; }
+    .btn-a { background: #dc2626; grid-column: 3; grid-row: 2; }
+    .btn-b { background: #ca8a04; grid-column: 2; grid-row: 3; }
     .hint { color: #9aa4b2; font-size: 12px; text-align: center; }
   </style>
 </head>
 <body>
   <div class="row">
-    <button id="demoBtn">Run Built-in Demo</button>
-    <label class="btn" id="openLbl">Open .gb / .gbc / .nes<input id="romInput" type="file" accept=".gb,.gbc,.nes" /></label>
+    <button id="gbDemoBtn">GB Demo</button>
+    <button id="snesDemoBtn">SNES Demo</button>
+    <label class="btn" id="openLbl">Open Game (.gb / .nes / .sfc)<input id="romInput" type="file" accept=".gb,.gbc,.nes,.sfc,.smc" /></label>
     <button id="muteBtn">Sound: ON</button>
-    <button id="dmgBtn">Mode: GBC</button>
   </div>
-  <div class="bezel"><canvas id="screen" width="160" height="144"></canvas></div>
+  <div class="bezel"><canvas id="screen" width="256" height="224"></canvas></div>
+  <div class="shoulder">
+    <button data-bit="10">L</button>
+    <button data-bit="11">R</button>
+  </div>
   <div class="gamepad">
     <div class="dpad">
       <div></div><button data-bit="2">▲</button><div></div>
       <button data-bit="1">◀</button><button data-bit="3">▼</button><button data-bit="0">▶</button>
     </div>
-    <div class="row mid"><button data-bit="6">SELECT</button><button data-bit="7">START</button></div>
-    <div class="row ab"><button data-bit="5">B</button><button data-bit="4">A</button></div>
+    <div class="row mid">
+      <button data-bit="6">SELECT</button>
+      <button data-bit="7">START</button>
+    </div>
+    <div class="snes-btns">
+      <div></div><button class="btn-x" data-bit="8">X</button><div></div>
+      <button class="btn-y" data-bit="9">Y</button><div></div><button class="btn-a" data-bit="4">A</button>
+      <div></div><button class="btn-b" data-bit="5">B</button><div></div>
+    </div>
   </div>
-  <div id="status" class="hint">Keys: Arrows = D-Pad · X = A · Z = B · Enter = Start · Shift = Select</div>
+  <div id="status" class="hint">Click a Demo button or Open a game file.</div>
+
   <script type="module">
     const ctx = document.getElementById("screen").getContext("2d");
     const statusEl = document.getElementById("status");
@@ -45,7 +64,8 @@
     const { instance } = await WebAssembly.instantiateStreaming(fetch("web_app.wasm"), {});
     const wasm = instance.exports;
 
-    let running = false, mask = 0, dbg = 0, forceDmg = 0, muted = false, audioCtx = null, nextAudio = 0;
+    let running = false, mask = 0, muted = false, audioCtx = null, nextAudio = 0;
+    let currentGame = "", activeKind = 0, framesRan = 0;
 
     function ensureAudio() {
       if (!audioCtx) audioCtx = new AudioContext({ sampleRate: 44100 });
@@ -72,18 +92,27 @@
       }
     }
 
-    function loadRom(bytes, name) {
+    function loadRomBytes(bytes, name, kind) {
       ensureAudio();
       nextAudio = 0;
+      currentGame = name;
+      activeKind = kind;
+      framesRan = 0;
       const ptr = wasm.alloc_rom(bytes.length);
       new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
-      running = wasm.load_rom() === 1;
-      if (running) { const w = wasm.screen_width(), h = wasm.screen_height(); ctx.canvas.width = w; ctx.canvas.height = h; ctx.canvas.style.aspectRatio = w + " / " + h; }
-      statusEl.textContent = running ? "Playing: " + name : "Could not load ROM.";
+      running = wasm.load_rom_kind(kind) === 1;
+      if (running) {
+        const w = wasm.screen_width(), h = wasm.screen_height();
+        ctx.canvas.width = w;
+        ctx.canvas.height = h;
+        ctx.canvas.style.aspectRatio = w + " / " + h;
+        statusEl.textContent = "Running: " + name;
+      } else {
+        statusEl.textContent = "Could not load ROM.";
+      }
       if (document.activeElement) document.activeElement.blur();
     }
 
-    document.getElementById("dmgBtn").onclick = (e) => { forceDmg ^= 1; wasm.set_force_dmg(forceDmg); e.target.textContent = forceDmg ? "Mode: Classic" : "Mode: GBC"; e.target.blur(); };
     muteBtn.onclick = () => {
       ensureAudio();
       muted = !muted;
@@ -91,34 +120,79 @@
       muteBtn.classList.toggle("muted", muted);
       muteBtn.blur();
     };
-    document.getElementById("openLbl").onclick = () => ensureAudio();
-    document.getElementById("demoBtn").onclick = () => {
+
+    document.getElementById("gbDemoBtn").onclick = () => {
       const rom = new Uint8Array(0x8000);
       rom.set([68, 69, 77, 79], 0x0134);
       rom.set([0x00, 0xC3, 0x50, 0x01], 0x0100);
       rom.set([0x3E,0xE4,0xE0,0x47,0xE0,0x48,0x3E,0x93,0xE0,0x40,0x21,0x10,0x80,0x06,0x08,0x36,0xFF,0x23,0x36,0x81,0x23,0x05,0x20,0xF7,0x21,0x00,0xFE,0x36,0x50,0x23,0x36,0x54,0x23,0x36,0x01,0x23,0x36,0x00,0xF0,0x44,0xFE,0x90,0x20,0xFA,0x3E,0x20,0xE0,0x00,0xF0,0x00,0x47,0x21,0x01,0xFE,0xCB,0x40,0x20,0x01,0x34,0xCB,0x48,0x20,0x01,0x35,0x2B,0xCB,0x50,0x20,0x01,0x35,0xCB,0x58,0x20,0x01,0x34,0x18,0xD9], 0x0150);
-      loadRom(rom, "Built-in Sprite Demo");
+      loadRomBytes(rom, "Built-in GB Demo", 1);
     };
+
+    document.getElementById("snesDemoBtn").onclick = () => {
+      const rom = new Uint8Array(0x8000);
+      rom.set([83, 78, 69, 83], 0x7FC0); // "SNES"
+      rom.set([0xFF, 0xFF, 0x00, 0x00], 0x7FDC);
+      rom[0x7FFD] = 0x80; // Reset vector -> $8000
+      // 65C816 code: SEP #$20; LDA #$0F; STA $2100; STZ $2121; LDA #$1F; STA $2122; STZ $2122; JMP $8012
+      const code = [0xE2,0x20, 0xA9,0x0F,0x8D,0x00,0x21, 0x9C,0x21,0x21, 0xA9,0x1F,0x8D,0x22,0x21, 0x9C,0x22,0x21, 0x4C,0x12,0x80];
+      rom.set(code, 0);
+      loadRomBytes(rom, "Built-in SNES Demo", 3);
+    };
+
     document.getElementById("romInput").onchange = async (e) => {
       const f = e.target.files[0];
-      if (f) loadRom(new Uint8Array(await f.arrayBuffer()), f.name);
+      if (f) {
+        const low = f.name.toLowerCase();
+        const kind = low.endsWith(".nes") ? 2 : (low.endsWith(".sfc") || low.endsWith(".smc")) ? 3 : 1;
+        loadRomBytes(new Uint8Array(await f.arrayBuffer()), f.name, kind);
+      }
     };
-    const keys = { ArrowRight:0, ArrowLeft:1, ArrowUp:2, ArrowDown:3, KeyX:4, KeyZ:5, ShiftLeft:6, ShiftRight:6, Enter:7 };
-    window.addEventListener("keydown", (e) => { if (e.code in keys) { e.preventDefault(); ensureAudio(); mask |= 1 << keys[e.code]; wasm.set_buttons(mask); } });
-    window.addEventListener("keyup", (e) => { if (e.code in keys) { e.preventDefault(); mask &= ~(1 << keys[e.code]); wasm.set_buttons(mask); } });
+
+    const keys = {
+      ArrowRight: 0, ArrowLeft: 1, ArrowUp: 2, ArrowDown: 3,
+      KeyX: 4, KeyZ: 5, ShiftLeft: 6, ShiftRight: 6, Enter: 7,
+      KeyS: 8, KeyA: 9, KeyQ: 10, KeyW: 11
+    };
+    window.addEventListener("keydown", (e) => {
+      if (e.code in keys) { e.preventDefault(); ensureAudio(); mask |= 1 << keys[e.code]; wasm.set_buttons(mask); }
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.code in keys) { e.preventDefault(); mask &= ~(1 << keys[e.code]); wasm.set_buttons(mask); }
+    });
+
     for (const b of document.querySelectorAll("[data-bit]")) {
       const bit = +b.dataset.bit;
       const down = (e) => { e.preventDefault(); ensureAudio(); mask |= 1 << bit; wasm.set_buttons(mask); };
       const up = (e) => { e.preventDefault(); mask &= ~(1 << bit); wasm.set_buttons(mask); };
       b.onpointerdown = down; b.onpointerup = up; b.onpointercancel = up; b.onpointerleave = up;
     }
+
     let last = performance.now(), acc = 0;
     (function loop(now) {
       acc += Math.min(now - last, 50); last = now;
       if (running) {
-        while (acc >= 16.67) { wasm.step_frame(); playFrameAudio(); acc -= 16.67; }
-        const px = new Uint8ClampedArray(wasm.memory.buffer, wasm.frame_ptr(), wasm.frame_len());
-        ctx.putImageData(new ImageData(px, ctx.canvas.width, ctx.canvas.height), 0, 0);
+        try {
+          while (acc >= 16.67) {
+            wasm.step_frame();
+            playFrameAudio();
+            acc -= 16.67;
+            framesRan++;
+          }
+          const w = ctx.canvas.width, h = ctx.canvas.height;
+          const px = new Uint8ClampedArray(wasm.memory.buffer, wasm.frame_ptr(), wasm.frame_len());
+          ctx.putImageData(new ImageData(px, w, h), 0, 0);
+
+          if (framesRan % 30 === 0) {
+            const dbg = wasm.snes_debug();
+            const pc = (dbg & 0xFFFF).toString(16).padStart(4, '0');
+            const op0 = ((dbg >> 16) & 0xFF).toString(16).padStart(2, '0');
+            const op1 = (dbg >>> 24).toString(16).padStart(2, '0');
+            statusEl.textContent = `${currentGame} (F:${framesRan}) | PC=${pc} OP=${op0} ${op1}`;
+          }
+        } catch (err) {
+          console.error("Frame step error:", err);
+        }
       }
       requestAnimationFrame(loop);
     })(last);

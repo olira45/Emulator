@@ -11,3 +11,4 @@ emu-common = { path = "../../crates/emu-common" }
 gb = { path = "../../crates/gb" }
 nes = { path = "../../crates/nes" }
 snes = { path = "../../crates/snes" }
+gba = { path = "../../crates/gba" }

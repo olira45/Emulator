@@ -38,7 +38,6 @@ impl Console for Snes {
             let vb = self.bus.ppu.step_scanline();
             self.bus.hvbjoy = if self.bus.ppu.scanline >= SCREEN_HEIGHT as u16 { 0x80 } else { 0 };
             if vb && (self.bus.nmitimen & 0x80) != 0 { self.cpu.nmi(&mut self.bus); }
-            if vb { break; }
         }
     }
 

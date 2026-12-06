@@ -5,6 +5,7 @@ members = [
     "crates/gb",
     "crates/nes",
     "crates/snes",
+    "crates/gba",
     "platforms/web",
     "platforms/android-core",
 ]

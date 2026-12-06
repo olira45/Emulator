@@ -8,7 +8,7 @@ pub struct Bus {
     pub wram: Vec<u8>,
     pub controllers: [JoypadState; 2],
     pub nmitimen: u8, pub hvbjoy: u8, pub wmadd: u32,
-    pub spc_ports: [u8; 4],
+    pub spc_ports: [u8; 4], pub spc_ready: bool,
     pub dma_regs: [[u8; 16]; 8],
     wrmpya: u8, wrmpyb: u8, wrdiv: u16, wrdivb: u8, rddiv: u16, rdmpy: u16,
     joy_shift: [u16; 2], joy_strobe: bool,
@@ -18,14 +18,14 @@ impl Bus {
     pub fn new() -> Self {
         Self {
             cartridge: None, ppu: Ppu::new(), wram: vec![0; 0x20000], controllers: [JoypadState::new(); 2],
-            nmitimen: 0, hvbjoy: 0, wmadd: 0, spc_ports: [0xAA, 0xBB, 0, 0], dma_regs: [[0; 16]; 8],
+            nmitimen: 0, hvbjoy: 0, wmadd: 0, spc_ports: [0xAA, 0xBB, 0, 0], spc_ready: false, dma_regs: [[0; 16]; 8],
             wrmpya: 0xFF, wrmpyb: 0, wrdiv: 0xFFFF, wrdivb: 0, rddiv: 0, rdmpy: 0, joy_shift: [0; 2], joy_strobe: false,
         }
     }
 
     pub fn reset(&mut self) {
         self.ppu.reset(); self.wram.fill(0); self.nmitimen = 0; self.hvbjoy = 0;
-        self.wmadd = 0; self.spc_ports = [0xAA, 0xBB, 0, 0]; self.dma_regs = [[0; 16]; 8];
+        self.wmadd = 0; self.spc_ports = [0xAA, 0xBB, 0, 0]; self.spc_ready = false; self.dma_regs = [[0; 16]; 8];
     }
 
     pub fn joypad_u16(&self, port: usize) -> u16 {
@@ -45,7 +45,9 @@ impl Bus {
             return match addr {
                 0x0000..=0x1FFF => self.wram[addr as usize],
                 0x2100..=0x213F => self.ppu.read(addr),
-                0x2140..=0x2143 => self.spc_ports[(addr - 0x2140) as usize],
+                0x2140 => if self.spc_ready { self.spc_ports[0] } else { 0xAA },
+                0x2141 => if self.spc_ready { self.spc_ports[1] } else { 0xBB },
+                0x2142..=0x2143 => self.spc_ports[(addr - 0x2140) as usize],
                 0x2180 => { let v = self.wram[self.wmadd as usize & 0x1FFFF]; self.wmadd = (self.wmadd + 1) & 0x1FFFF; v }
                 0x4016 | 0x4017 => { let p = (addr - 0x4016) as usize; let v = (self.joy_shift[p] >> 15) as u8; if !self.joy_strobe { self.joy_shift[p] <<= 1; } v }
                 0x4210 => { let v = if self.ppu.nmi_flag { 0x82 } else { 0x02 }; self.ppu.nmi_flag = false; v }
@@ -76,7 +78,11 @@ impl Bus {
             match addr {
                 0x0000..=0x1FFF => self.wram[addr as usize] = val,
                 0x2100..=0x213F => self.ppu.write(addr, val),
-                0x2140..=0x2143 => self.spc_ports[(addr - 0x2140) as usize] = val,
+                0x2140 => {
+                    self.spc_ports[0] = val;
+                    if val == 0xCC { self.spc_ready = true; }
+                }
+                0x2141..=0x2143 => self.spc_ports[(addr - 0x2140) as usize] = val,
                 0x2180 => { let i = self.wmadd as usize & 0x1FFFF; self.wram[i] = val; self.wmadd = (self.wmadd + 1) & 0x1FFFF; }
                 0x2181 => self.wmadd = (self.wmadd & 0x1FF00) | (val as u32),
                 0x2182 => self.wmadd = (self.wmadd & 0x100FF) | ((val as u32) << 8),
@@ -114,7 +120,7 @@ impl Bus {
             let mut a = u16::from_le_bytes([r[2], r[3]]);
             let mut n = u16::from_le_bytes([r[5], r[6]]) as usize;
             if n == 0 { n = 0x10000; }
-            let step: u16 = match (ctrl >> 3) & 3 { 0 => 1, 2 => 0xFFFF, _ => 0 };
+            let step: u16 = match (ctrl >> 3) & 3 { 0 => 1, 1 => 0xFFFF, _ => 0 };
             let offs: &[u16] = match ctrl & 7 { 0 => &[0], 1 => &[0,1], 2|6 => &[0,0], 3|7 => &[0,0,1,1], _ => &[0,1,2,3] };
             for i in 0..n {
                 let b = b_addr + offs[i % offs.len()];

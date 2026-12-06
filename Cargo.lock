@@ -53,6 +53,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gba"
+version = "0.1.0"
+dependencies = [
+ "emu-common",
+]
+
+[[package]]
 name = "jni"
 version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -202,6 +209,7 @@ version = "0.1.0"
 dependencies = [
  "emu-common",
  "gb",
+ "gba",
  "nes",
  "snes",
 ]
